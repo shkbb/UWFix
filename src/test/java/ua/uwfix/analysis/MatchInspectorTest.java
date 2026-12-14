@@ -47,14 +47,16 @@ class MatchInspectorTest {
     void classifiesWitcherLikeHits() throws IOException {
         List<MatchLocation> locations = inspect(witcherLikePe(), CODE_HIT, TABLE_HIT, CONST_HIT);
 
-        assertEquals(List.of(MatchKind.CODE_STORE, MatchKind.DATA_TABLE, MatchKind.DATA_CONSTANT),
+        assertEquals(List.of(MatchKind.CODE_STORE, MatchKind.DATA_TABLE, MatchKind.DATA_LOADED),
                 locations.stream().map(MatchLocation::kind).toList());
+        assertEquals(List.of(-1, 0, 2), locations.stream().map(MatchLocation::references).toList());
+        assertTrue(ExecutableLayout.read(witcherLikePe()).is64());
         assertEquals(".text", locations.get(0).section());
         assertTrue(locations.get(0).before().endsWith("C78338010000"), "… mov dword [rbx+0x138]");
         assertEquals(5, locations.get(1).neighbors().size());
         assertEquals(1.7777777, locations.get(1).neighbors().get(2), 1e-6);
-        // автоматично — лише присвоєння в коді
-        assertEquals(Set.of((long) CODE_HIT), MatchInspector.autoSelect(locations));
+        // автоматично — присвоєння в коді і константа, але не масив (як перевірено у The Witcher 3)
+        assertEquals(Set.of((long) CODE_HIT, (long) CONST_HIT), MatchInspector.autoSelect(locations));
     }
 
     @Test
@@ -78,6 +80,21 @@ class MatchInspectorTest {
                 new MatchInspector.Hit(TABLE_HIT + 16, ValueFormat.FLOAT32),
                 new MatchInspector.Hit(CONST_HIT + 16, ValueFormat.FLOAT32)));
         assertEquals(Set.of((long) TABLE_HIT + 16), MatchInspector.bySignatures(after, List.of(saved)));
+    }
+
+    /** Без даних про звертання — запасна ознака за сусідніми числами. */
+    @Test
+    void neighboursAreOnlyAFallback() {
+        byte[] w = new byte[40];
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(w).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        float[] values = {1.8f, 1.79f, (float) (16.0 / 9), 1.765f, 1.753f};
+        for (int i = 0; i < values.length; i++) {
+            b.putFloat(8 + i * 4, values[i]);
+        }
+        ExecutableLayout.Section rdata = new ExecutableLayout.Section(".rdata", 0, 100, 0, false);
+        assertEquals(MatchKind.DATA_TABLE, MatchInspector.classify(w, 16, ValueFormat.FLOAT32, BinaryFormat.PE, rdata, -1));
+        assertEquals(MatchKind.DATA_LOADED, MatchInspector.classify(w, 16, ValueFormat.FLOAT32, BinaryFormat.PE, rdata, 3));
+        assertEquals(MatchKind.DATA_TABLE, MatchInspector.classify(w, 16, ValueFormat.FLOAT32, BinaryFormat.PE, rdata, 0));
     }
 
     @Test

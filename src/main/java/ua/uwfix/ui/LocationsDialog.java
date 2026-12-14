@@ -96,7 +96,7 @@ final class LocationsDialog {
 
         TableColumn<Row, String> where = new TableColumn<>(I18n.t("locations.where"));
         where.setCellValueFactory(c -> new SimpleStringProperty(where(c.getValue().location)));
-        where.setPrefWidth(170);
+        where.setPrefWidth(230);
 
         TableColumn<Row, String> around = new TableColumn<>(I18n.t("locations.around"));
         around.setCellValueFactory(c -> new SimpleStringProperty(around(c.getValue().location)));
@@ -144,8 +144,9 @@ final class LocationsDialog {
     /** «.text · 0x24BC091» — секція й адреса, як у дизасемблері; без секцій — зміщення у файлі. */
     static String where(MatchLocation l) {
         String format = l.format().size() == 8 ? " · double" : "";
+        String refs = l.references() > 0 ? " · " + I18n.t("locations.refs", l.references()) : "";
         if (l.rva() != null) {
-            return l.section() + " · 0x" + Long.toHexString(l.rva()).toUpperCase(Locale.ROOT) + format;
+            return l.section() + " · 0x" + Long.toHexString(l.rva()).toUpperCase(Locale.ROOT) + format + refs;
         }
         return "@ 0x" + Long.toHexString(l.offset()).toUpperCase(Locale.ROOT) + format;
     }

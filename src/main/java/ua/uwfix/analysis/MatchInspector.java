@@ -14,18 +14,22 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
- * Розглядає кожне знайдене 16:9 окремо: у якій секції воно лежить і що поруч.
+ * Розглядає кожне знайдене 16:9 окремо: у якій секції воно лежить і як його використовує код.
  * <ul>
  *   <li><b>секція коду</b> — перевіряємо, чи число є частиною інструкції запису:
  *       {@code C7 /0} ({@code mov [пам'ять], imm32}), {@code B8+r} ({@code mov регістр, imm}),
  *       {@code ldc.r4/ldc.r8} у коді .NET (Unity Mono);</li>
- *   <li><b>секція даних</b> — дивимось на сусідні числа: якщо хоча б два з восьми найближчих теж схожі
- *       на співвідношення сторін (1.2–3.6, але не «круглі» 1.25, 1.5, 2.0…), це таблиця.</li>
+ *   <li><b>секція даних</b> — рахуємо інструкції, які читають саме це місце: у 64-бітному коді це
+ *       {@code [rip+disp32]} (ModRM з mod=00, rm=101), у 32-бітному — повна адреса (база образу + RVA).
+ *       Є такі інструкції — це константа ({@link MatchKind#DATA_LOADED}); немає — елемент масиву,
+ *       який читають за індексом від початку ({@link MatchKind#DATA_TABLE});</li>
+ *   <li>якщо код прочитати не вдалося — запасна ознака: хоча б два з восьми сусідніх чисел теж схожі
+ *       на співвідношення сторін (1.2–3.6, але не «круглі» 1.25, 1.5, 2.0…).</li>
  * </ul>
- * Читаються лише заголовки файлу і по 40 байтів навколо кожного місця.
  */
 public final class MatchInspector {
 
@@ -41,24 +45,38 @@ public final class MatchInspector {
     private MatchInspector() {
     }
 
+    private static ExecutableLayout readLayout(FileChannel channel) {
+        try {
+            return ExecutableLayout.read(channel);
+        } catch (IOException | RuntimeException e) {
+            return ExecutableLayout.unknown();
+        }
+    }
+
     public static List<MatchLocation> inspect(Path file, Collection<Hit> hits) throws IOException {
         try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ)) {
-            ExecutableLayout layout;
-            try {
-                layout = ExecutableLayout.read(channel);
-            } catch (IOException | RuntimeException e) {
-                layout = ExecutableLayout.unknown();
+            ExecutableLayout layout = readLayout(channel);
+            Map<Long, Integer> references = Map.of();
+            boolean anyData = hits.stream().anyMatch(h -> layout.sectionAt(h.offset())
+                    .map(s -> !s.executable()).orElse(false));
+            if (anyData) {
+                try {
+                    references = References.count(channel, layout, hits.stream().map(Hit::offset).toList());
+                } catch (IOException | RuntimeException | OutOfMemoryError e) {
+                    references = Map.of(); // код не прочитали — залишиться запасна ознака
+                }
             }
             List<MatchLocation> result = new ArrayList<>();
             for (Hit hit : hits) {
-                result.add(inspect(channel, layout, hit));
+                result.add(inspect(channel, layout, hit, references.getOrDefault(hit.offset(), -1)));
             }
             result.sort((a, b) -> Long.compare(a.offset(), b.offset()));
             return result;
         }
     }
 
-    private static MatchLocation inspect(FileChannel channel, ExecutableLayout layout, Hit hit) throws IOException {
+    private static MatchLocation inspect(FileChannel channel, ExecutableLayout layout, Hit hit, int references)
+            throws IOException {
         int length = hit.format().size();
         long start = Math.max(0, hit.offset() - WINDOW);
         byte[] window = new byte[(int) (hit.offset() - start) + length + WINDOW];
@@ -67,23 +85,31 @@ public final class MatchInspector {
         int pos = (int) (hit.offset() - start);
 
         ExecutableLayout.Section section = layout.sectionAt(hit.offset()).orElse(null);
-        MatchKind kind = classify(window, pos, hit.format(), layout.format(), section);
+        MatchKind kind = classify(window, pos, hit.format(), layout.format(), section, references);
         return new MatchLocation(hit.offset(), hit.format(), kind,
                 section == null ? "" : section.name(),
                 layout.rva(hit.offset()).orElse(null),
                 Hex.compact(Arrays.copyOfRange(window, Math.max(0, pos - CONTEXT), pos)),
                 Hex.compact(Arrays.copyOfRange(window, Math.min(window.length, pos + length),
                         Math.min(window.length, pos + length + CONTEXT))),
-                neighbors(window, pos, hit.format(), 2));
+                neighbors(window, pos, hit.format(), 2),
+                section != null && section.executable() ? -1 : references);
     }
 
+    /** @param references скільки інструкцій читають місце напряму; −1 — невідомо */
     static MatchKind classify(byte[] window, int pos, ValueFormat format, BinaryFormat fileFormat,
-                              ExecutableLayout.Section section) {
+                              ExecutableLayout.Section section, int references) {
         if (fileFormat == BinaryFormat.OTHER || section == null) {
             return MatchKind.UNKNOWN;
         }
         if (section.executable()) {
             return isImmediate(window, pos, format) ? MatchKind.CODE_STORE : MatchKind.CODE_OTHER;
+        }
+        if (references > 0) {
+            return MatchKind.DATA_LOADED;
+        }
+        if (references == 0) {
+            return MatchKind.DATA_TABLE;
         }
         return looksLikeTable(window, pos, format) ? MatchKind.DATA_TABLE : MatchKind.DATA_CONSTANT;
     }

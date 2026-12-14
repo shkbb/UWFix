@@ -52,10 +52,27 @@ public final class ExecutableLayout {
 
     private final BinaryFormat format;
     private final List<Section> sections;
+    private final boolean is64;
+    private final long imageBase;
 
-    private ExecutableLayout(BinaryFormat format, List<Section> sections) {
+    private ExecutableLayout(BinaryFormat format, List<Section> sections, boolean is64, long imageBase) {
         this.format = format;
         this.sections = List.copyOf(sections);
+        this.is64 = is64;
+        this.imageBase = imageBase;
+    }
+
+    /**
+     * 64-бітна програма. Код x64 звертається до даних відносно адреси наступної інструкції
+     * ({@code [rip+disp32]}), 32-бітний — за повною адресою (база образу + RVA).
+     */
+    public boolean is64() {
+        return is64;
+    }
+
+    /** Адреса, за якою Windows завантажує програму (для ELF — 0: адреси секцій уже повні). */
+    public long imageBase() {
+        return imageBase;
     }
 
     public BinaryFormat format() {
@@ -68,7 +85,7 @@ public final class ExecutableLayout {
 
     /** Будова невідома (не PE і не ELF, або заголовки пошкоджені). */
     public static ExecutableLayout unknown() {
-        return new ExecutableLayout(BinaryFormat.OTHER, List.of());
+        return new ExecutableLayout(BinaryFormat.OTHER, List.of(), false, 0);
     }
 
     public Optional<Section> sectionAt(long offset) {
@@ -115,6 +132,15 @@ public final class ExecutableLayout {
         if (count > MAX_SECTIONS) {
             return unknown();
         }
+        // необов'язковий заголовок: 0x10B — PE32 (база образу 4 байти за +28), 0x20B — PE32+ (8 байтів за +24)
+        boolean is64 = false;
+        long imageBase = 0;
+        if (optionalSize >= 32) {
+            ByteBuffer optional = le(channel, peOffset + 24, 32);
+            int magic = Short.toUnsignedInt(optional.getShort(0));
+            is64 = magic == 0x20B;
+            imageBase = is64 ? optional.getLong(24) : Integer.toUnsignedLong(optional.getInt(28));
+        }
         long table = peOffset + 24 + optionalSize;
         ByteBuffer all = le(channel, table, count * 40);
         List<Section> sections = new ArrayList<>();
@@ -129,7 +155,7 @@ public final class ExecutableLayout {
             boolean code = (characteristics & (PE_CODE | PE_EXECUTE)) != 0;
             sections.add(new Section(cString(nameBytes), rawOffset, rawSize, virtualAddress, code));
         }
-        return new ExecutableLayout(BinaryFormat.PE, sections);
+        return new ExecutableLayout(BinaryFormat.PE, sections, is64, imageBase);
     }
 
     /**
@@ -182,7 +208,7 @@ public final class ExecutableLayout {
                     ? cString(names, r.nameOffset()) : "";
             sections.add(new Section(name, r.offset(), r.size(), r.addr(), (r.flags() & ELF_EXECINSTR) != 0));
         }
-        return new ExecutableLayout(BinaryFormat.ELF, sections);
+        return new ExecutableLayout(BinaryFormat.ELF, sections, is64, 0);
     }
 
     // ------------------------------------------------------------------ допоміжне

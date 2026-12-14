@@ -16,9 +16,10 @@ import java.util.List;
  * @param after     до 8 байтів після числа (hex)
  * @param neighbors сусідні числа того самого формату (по два з кожного боку), саме число — посередині;
  *                  {@code null} там, де сусіда немає
+ * @param references скільки інструкцій коду читають це місце напряму; −1 — невідомо
  */
 public record MatchLocation(long offset, ValueFormat format, MatchKind kind, String section, Long rva,
-                            String before, String after, List<Double> neighbors) {
+                            String before, String after, List<Double> neighbors, int references) {
 
     /**
      * «Підпис» місця: байти навколо числа. За ним те саме місце впізнається в іншому файлі —

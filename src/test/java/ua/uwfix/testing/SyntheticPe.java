@@ -9,8 +9,10 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Синтетичний файл Windows (PE), у якому 16:9 розставлено так само, як у witcher3.exe:
- * присвоєння в коді, таблиця схожих чисел і окрема константа серед «круглих» чисел.
+ * Синтетичний 64-бітний файл Windows (PE), у якому 16:9 розставлено так само, як у witcher3.exe:
+ * присвоєння в коді, масив схожих чисел (код звертається лише до його початку) і константа,
+ * яку напряму читають дві інструкції {@code vmovss xmm1, [rip+…]}. Як і в справжньому файлі,
+ * поруч із константою лежать схожі числа — компілятор впорядковує константи за значенням.
  */
 public final class SyntheticPe {
 
@@ -20,9 +22,9 @@ public final class SyntheticPe {
 
     /** mov dword [rbx+0x138], 16/9 — камера катсцени. */
     public static final int CODE_HIT = TEXT + 0x100;
-    /** Таблиця 1.80, 1.79, 16/9, 1.765, 1.753 — нею користується інтерфейс. */
+    /** Масив 1.80, 1.79, 16/9, 1.765, 1.753 — нею користується інтерфейс. */
     public static final int TABLE_HIT = RDATA + 0x100;
-    /** 16/9 серед 0.5, 1.0, 2.0, 0.25. */
+    /** Константа 16/9 між 1.771 і 1.8, її читають дві інструкції. */
     public static final int CONST_HIT = RDATA + 0x400;
 
     private SyntheticPe() {
@@ -32,6 +34,7 @@ public final class SyntheticPe {
         ByteBuffer b = ByteBuffer.allocate(RDATA + SECTION_SIZE).order(ByteOrder.LITTLE_ENDIAN);
         b.put(0, (byte) 'M').put(1, (byte) 'Z').putInt(0x3C, 0x80);
         b.putInt(0x80, 0x00004550).putShort(0x86, (short) 2).putShort(0x94, (short) 0xF0);
+        b.putShort(0x98, (short) 0x20B).putLong(0x98 + 24, 0x140000000L); // PE32+ (64 біти), база образу
         int table = 0x80 + 24 + 0xF0;
         section(b, table, ".text", 0x1000, TEXT, 0x60000020);
         section(b, table + 40, ".rdata", 0x2000, RDATA, 0x40000040);
@@ -40,8 +43,22 @@ public final class SyntheticPe {
         put(b, CODE_HIT, ValueFormat.FLOAT32.encode(AspectRatio.STANDARD));
         put(b, CODE_HIT + 4, Hex.parse("C6 83 3C 01 00 00 01"));
         floats(b, TABLE_HIT - 8, 1.8f, 1.79f, (float) (16.0 / 9), 1.765f, 1.753f);
-        floats(b, CONST_HIT - 8, 0.5f, 1.0f, (float) (16.0 / 9), 2.0f, 0.25f);
+        floats(b, CONST_HIT - 8, 1.75f, 1.7714f, (float) (16.0 / 9), 1.8f, 1.85f);
+
+        // vmovss xmm1, [rip+…] → константа (двічі); lea rax, [rip+…] → початок масиву
+        ripReference(b, TEXT + 0x200, new byte[]{(byte) 0xC5, (byte) 0xFA, 0x10, 0x0D}, CONST_HIT);
+        ripReference(b, TEXT + 0x240, new byte[]{(byte) 0xC5, (byte) 0xFA, 0x10, 0x0D}, CONST_HIT);
+        ripReference(b, TEXT + 0x280, new byte[]{0x48, (byte) 0x8D, 0x05}, TABLE_HIT - 8);
         return b.array();
+    }
+
+    /** Інструкція з адресацією [rip+disp32]: disp = адреса цілі − адреса кінця інструкції. */
+    private static void ripReference(ByteBuffer b, int at, byte[] opcode, int targetOffset) {
+        put(b, at, opcode);
+        int end = at + opcode.length + 4;
+        long nextRva = 0x1000 + (end - TEXT);
+        long targetRva = 0x2000 + (targetOffset - RDATA);
+        b.putInt(at + opcode.length, (int) (targetRva - nextRva));
     }
 
     private static void section(ByteBuffer b, int at, String name, int rva, int raw, int characteristics) {

@@ -51,17 +51,17 @@ class PatcherSelectionTest {
     }
 
     @Test
-    void byDefaultOnlyTheCodeAssignmentChanges() throws Exception {
+    void byDefaultTheArrayIsLeftAlone() throws Exception {
         Patcher.PatchOutcome outcome = apply(Selection.auto());
 
-        assertEquals(1, outcome.replaced());
-        assertEquals(2, outcome.skipped());
+        assertEquals(2, outcome.replaced());
+        assertEquals(1, outcome.skipped());
         assertValue(SyntheticPe.CODE_HIT, F_UW);
         assertValue(SyntheticPe.TABLE_HIT, F16_9);
-        assertValue(SyntheticPe.CONST_HIT, F16_9);
+        assertValue(SyntheticPe.CONST_HIT, F_UW);
         PatchRecord record = store.find(exe).orElseThrow();
         assertEquals("AUTO", record.selection());
-        assertEquals(1, record.signatures().size());
+        assertEquals(2, record.signatures().size());
     }
 
     @Test
@@ -88,7 +88,8 @@ class PatcherSelectionTest {
         apply(Selection.reset());
         assertNull(store.profile(Patcher.profileKey(GAME, exe)));
         assertValue(SyntheticPe.CODE_HIT, F_UW);
-        assertValue(SyntheticPe.CONST_HIT, F16_9);
+        assertValue(SyntheticPe.TABLE_HIT, F16_9);
+        assertValue(SyntheticPe.CONST_HIT, F_UW);
     }
 
     @Test
@@ -110,9 +111,10 @@ class PatcherSelectionTest {
     void locationsOfPatchedFileComeFromTheBackup() throws Exception {
         apply(Selection.auto());
         List<MatchLocation> locations = patcher.locations(exe, FLOAT);
-        assertEquals(List.of(MatchKind.CODE_STORE, MatchKind.DATA_TABLE, MatchKind.DATA_CONSTANT),
+        assertEquals(List.of(MatchKind.CODE_STORE, MatchKind.DATA_TABLE, MatchKind.DATA_LOADED),
                 locations.stream().map(MatchLocation::kind).toList());
-        assertEquals(Set.of((long) SyntheticPe.CODE_HIT), patcher.defaultSelection(GAME, exe, locations));
+        assertEquals(Set.of((long) SyntheticPe.CODE_HIT, (long) SyntheticPe.CONST_HIT),
+                patcher.defaultSelection(GAME, exe, locations));
     }
 
     @Test

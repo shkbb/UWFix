@@ -31,8 +31,9 @@ function New-DemoBinary([string]$relative, [int]$size, [int]$floats, [int]$doubl
     [System.IO.File]::WriteAllBytes($path, $data)
 }
 
-# Файл Windows (PE) з секціями .text і .rdata, 16:9 розставлено як у witcher3.exe:
-# присвоєння в коді (mov dword [rbx+0x138], 16/9), таблиця схожих чисел і окрема константа
+# 64-бітний файл Windows (PE) з секціями .text і .rdata, 16:9 розставлено як у witcher3.exe:
+# присвоєння в коді (mov dword [rbx+0x138], 16/9), масив схожих чисел і константа,
+# яку читають дві інструкції vmovss xmm1, [rip+…]
 function New-DemoPe([string]$relative) {
     $path = Join-Path $demoRoot $relative
     New-Item -ItemType Directory -Force (Split-Path $path) | Out-Null
@@ -41,6 +42,7 @@ function New-DemoPe([string]$relative) {
     function At([int]$offset) { $w.BaseStream.Position = $offset }
     At 0; $w.Write([byte[]](0x4D, 0x5A)); At 0x3C; $w.Write([int]0x80)
     At 0x80; $w.Write([int]0x00004550); At 0x86; $w.Write([int16]2); At 0x94; $w.Write([int16]0xF0)
+    At 0x98; $w.Write([int16]0x20B); At (0x98 + 24); $w.Write([long]0x140000000)
     $table = 0x80 + 24 + 0xF0
     foreach ($s in @(@('.text', 0x1000, 0x400, 0x60000020), @('.rdata', 0x2000, 0x1400, 0x40000040))) {
         At $table; $w.Write([System.Text.Encoding]::ASCII.GetBytes($s[0]))
@@ -52,7 +54,11 @@ function New-DemoPe([string]$relative) {
     At (0x500 - 6); $w.Write([byte[]](0xC7, 0x83, 0x38, 0x01, 0x00, 0x00)); $w.Write($ratio)
     $w.Write([byte[]](0xC6, 0x83, 0x3C, 0x01, 0x00, 0x00, 0x01))
     At (0x1500 - 8); foreach ($v in 1.8, 1.79, $ratio, 1.765, 1.753) { $w.Write([single]$v) }
-    At (0x1800 - 8); foreach ($v in 0.5, 1.0, $ratio, 2.0, 0.25) { $w.Write([single]$v) }
+    At (0x1800 - 8); foreach ($v in 1.75, 1.7714, $ratio, 1.8, 1.85) { $w.Write([single]$v) }
+    # vmovss xmm1, [rip+disp] → константа (rva 0x2400); lea rax, [rip+disp] → початок масиву (rva 0x20F8)
+    At 0x600; $w.Write([byte[]](0xC5, 0xFA, 0x10, 0x0D)); $w.Write([int](0x2400 - 0x1208))
+    At 0x640; $w.Write([byte[]](0xC5, 0xFA, 0x10, 0x0D)); $w.Write([int](0x2400 - 0x1248))
+    At 0x680; $w.Write([byte[]](0x48, 0x8D, 0x05)); $w.Write([int](0x20F8 - 0x1287))
     $w.Flush()
     [System.IO.File]::WriteAllBytes($path, $data)
 }
