@@ -5,6 +5,7 @@ import org.junit.jupiter.api.io.TempDir;
 import ua.uwfix.model.AspectRatio;
 import ua.uwfix.model.ValueFormat;
 import ua.uwfix.search.Hex;
+import ua.uwfix.testing.SyntheticPe;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -24,15 +25,9 @@ class MatchInspectorTest {
 
     private static final byte[] F16_9 = ValueFormat.FLOAT32.encode(AspectRatio.STANDARD);
 
-    /** Зміщення секцій у синтетичному PE. */
-    private static final int TEXT = 0x400;
-    private static final int RDATA = 0x1400;
-    private static final int SIZE = 0x1000;
-
-    /** Де лежать числа: присвоєння в коді, таблиця, окрема константа. */
-    private static final int CODE_HIT = TEXT + 0x100;
-    private static final int TABLE_HIT = RDATA + 0x100;
-    private static final int CONST_HIT = RDATA + 0x400;
+    private static final int CODE_HIT = SyntheticPe.CODE_HIT;
+    private static final int TABLE_HIT = SyntheticPe.TABLE_HIT;
+    private static final int CONST_HIT = SyntheticPe.CONST_HIT;
 
     @TempDir
     Path dir;
@@ -145,57 +140,21 @@ class MatchInspectorTest {
         return MatchInspector.isImmediate(w, prefix.length, ValueFormat.FLOAT32);
     }
 
-    /** PE з двома секціями: .text (0x400) і .rdata (0x1400), числа розставлені як у witcher3.exe. */
     private Path witcherLikePe() throws IOException {
         Path file = dir.resolve("witcher3.exe");
-        if (Files.exists(file)) {
-            return file;
+        if (!Files.exists(file)) {
+            Files.write(file, SyntheticPe.witcherLike());
         }
-        ByteBuffer b = ByteBuffer.allocate(RDATA + SIZE).order(ByteOrder.LITTLE_ENDIAN);
-        b.put(0, (byte) 'M').put(1, (byte) 'Z').putInt(0x3C, 0x80);
-        b.putInt(0x80, 0x00004550).putShort(0x86, (short) 2).putShort(0x94, (short) 0xF0);
-        int table = 0x80 + 24 + 0xF0;
-        section(b, table, ".text", 0x1000, TEXT, 0x60000020);
-        section(b, table + 40, ".rdata", 0x2000, RDATA, 0x40000040);
-
-        // mov dword [rbx+0x138], 16/9 ; mov byte [rbx+0x13C], 1
-        put(b, CODE_HIT - 6, Hex.parse("C7 83 38 01 00 00"));
-        put(b, CODE_HIT, F16_9);
-        put(b, CODE_HIT + 4, Hex.parse("C6 83 3C 01 00 00 01"));
-        // таблиця: 1.80, 1.79, 16/9, 1.765, 1.753
-        floats(b, TABLE_HIT - 8, 1.8f, 1.79f, (float) (16.0 / 9), 1.765f, 1.753f);
-        // окрема константа між «круглими» числами
-        floats(b, CONST_HIT - 8, 0.5f, 1.0f, (float) (16.0 / 9), 2.0f, 0.25f);
-        Files.write(file, b.array());
         return file;
-    }
-
-    private static void section(ByteBuffer b, int at, String name, int rva, int raw, int characteristics) {
-        byte[] n = name.getBytes(StandardCharsets.US_ASCII);
-        put(b, at, n);
-        b.putInt(at + 8, SIZE).putInt(at + 12, rva).putInt(at + 16, SIZE).putInt(at + 20, raw)
-                .putInt(at + 36, characteristics);
-    }
-
-    private static void floats(ByteBuffer b, int at, float... values) {
-        for (int i = 0; i < values.length; i++) {
-            b.putFloat(at + i * 4, values[i]);
-        }
-    }
-
-    private static void put(ByteBuffer b, int at, byte[] bytes) {
-        for (int i = 0; i < bytes.length; i++) {
-            b.put(at + i, bytes[i]);
-        }
     }
 
     /** ELF64: .text (0x100, код), .rodata (0x300), .shstrtab з назвами. */
     private static byte[] elf64() {
         ByteBuffer b = ByteBuffer.allocate(0x800).order(ByteOrder.LITTLE_ENDIAN);
-        put(b, 0, new byte[]{0x7F, 'E', 'L', 'F', 2, 1, 1});
+        SyntheticPe.put(b, 0, new byte[]{0x7F, 'E', 'L', 'F', 2, 1, 1});
         b.putLong(0x28, 0x600).putShort(0x3A, (short) 64).putShort(0x3C, (short) 4).putShort(0x3E, (short) 3);
         byte[] names = "\0.text\0.rodata\0.shstrtab\0".getBytes(StandardCharsets.US_ASCII);
-        put(b, 0x500, names);
+        SyntheticPe.put(b, 0x500, names);
         // [0] — порожня секція
         elfSection(b, 0x600 + 64, 1, 1, 0x6, 0x401100, 0x100, 0x100);
         elfSection(b, 0x600 + 128, 7, 1, 0x2, 0x402300, 0x300, 0x100);

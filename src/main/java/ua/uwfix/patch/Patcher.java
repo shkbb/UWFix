@@ -1,5 +1,7 @@
 package ua.uwfix.patch;
 
+import ua.uwfix.analysis.MatchInspector;
+import ua.uwfix.analysis.MatchLocation;
 import ua.uwfix.i18n.I18n;
 import ua.uwfix.model.AspectRatio;
 import ua.uwfix.model.ValueFormat;
@@ -25,6 +27,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
@@ -36,8 +39,10 @@ import java.util.Set;
  *   <li>перевірити, що файл можна змінювати (права, гра не запущена);</li>
  *   <li>якщо файл уже пропатчений програмою — спершу повернути оригінальні байти;</li>
  *   <li>знайти всі входження 16:9 і порахувати SHA-256 оригіналу;</li>
+ *   <li>вибрати, які з них змінювати ({@link Selection}): типово — лише найнадійніші за типом
+ *       місця (див. {@link MatchInspector#autoSelect}) або збережений профіль гри;</li>
  *   <li>зробити резервну копію {@code <файл>.uwfix-backup};</li>
- *   <li>записати нові байти лише у знайдені місця (решта файлу не переписується);</li>
+ *   <li>записати нові байти лише у вибрані місця (решта файлу не переписується);</li>
  *   <li>порахувати SHA-256 результату і зберегти запис про патч.</li>
  * </ol>
  */
@@ -55,10 +60,16 @@ public final class Patcher {
         CHANGED_AFTER_PATCH
     }
 
-    /** Підсумок застосування патчу до одного файлу. */
-    public record PatchOutcome(Path file, int replaced, int previouslyReverted) {
+    /**
+     * Підсумок застосування патчу до одного файлу.
+     *
+     * @param replaced           скільки місць змінено
+     * @param previouslyReverted скільки місць попереднього патчу повернуто перед новим
+     * @param skipped            скільки знайдених місць залишено без змін (не вибрані)
+     */
+    public record PatchOutcome(Path file, int replaced, int previouslyReverted, int skipped) {
         public boolean nothingFound() {
-            return replaced == 0;
+            return replaced == 0 && skipped == 0;
         }
     }
 
@@ -130,6 +141,17 @@ public final class Patcher {
     public PatchOutcome apply(String gameId, String gameName, Path file, AspectRatio target,
                               Set<ValueFormat> formats, ProgressListener progress)
             throws IOException, PatchException {
+        return apply(gameId, gameName, file, target, formats, Selection.auto(), progress);
+    }
+
+    /**
+     * Замінює 16:9 на {@code target} у вибраних місцях файлу.
+     *
+     * @param selection які місця змінювати; зміщення в {@link Selection#offsets()} — в оригінальному файлі
+     */
+    public PatchOutcome apply(String gameId, String gameName, Path file, AspectRatio target,
+                              Set<ValueFormat> formats, Selection selection, ProgressListener progress)
+            throws IOException, PatchException {
         if (target.isStandard()) {
             throw new PatchException(PatchException.Kind.NOTHING_TO_DO, I18n.t("error.standardRatio"));
         }
@@ -166,10 +188,17 @@ public final class Patcher {
         String label = I18n.t("progress.searching", file.getFileName().toString());
         ScanResult scan = scanner.scan(file, finds, scaled(progress, 0.0, 0.45, label));
         if (scan.totalMatches() == 0) {
-            return new PatchOutcome(file, 0, reverted);
+            return new PatchOutcome(file, 0, reverted, 0);
         }
 
-        List<PatchChange> changes = buildChanges(scan, finds, replacements);
+        List<PatchChange> found = buildChanges(scan, finds, replacements);
+        List<MatchLocation> locations = MatchInspector.inspect(file, hits(found, formatList, finds));
+        Chosen chosen = choose(gameId, file, locations, selection);
+        List<PatchChange> changes = found.stream().filter(c -> chosen.offsets().contains(c.offset())).toList();
+        int skipped = found.size() - changes.size();
+        if (changes.isEmpty()) {
+            return new PatchOutcome(file, 0, reverted, skipped);
+        }
 
         // 3. Резервна копія.
         progress.update(0.5, I18n.t("progress.backup", file.getFileName().toString()));
@@ -201,11 +230,104 @@ public final class Patcher {
                 scan.sha256(), patchedSha,
                 Files.size(file), Files.getLastModifiedTime(file).toMillis(),
                 LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS).toString(),
-                changes);
+                changes, chosen.mode(), chosen.signatures(), skipped);
         store.put(record);
         store.save();
         progress.update(1, I18n.t("progress.done"));
-        return new PatchOutcome(file, changes.size(), reverted);
+        return new PatchOutcome(file, changes.size(), reverted, skipped);
+    }
+
+    /** Вибрані місця та як їх вибрано. */
+    private record Chosen(Set<Long> offsets, String mode, List<String> signatures) {
+    }
+
+    /**
+     * Вибір місць:
+     * <ul>
+     *   <li>CUSTOM — те, що вибрав користувач; вибір зберігається як профіль гри;</li>
+     *   <li>AUTO — збережений профіль, якщо його місця знайшлись у файлі, інакше автоматичний вибір;</li>
+     *   <li>RESET — профіль забувається, автоматичний вибір.</li>
+     * </ul>
+     */
+    private Chosen choose(String gameId, Path file, List<MatchLocation> locations, Selection selection) {
+        String profileKey = profileKey(gameId, file);
+        Set<Long> offsets;
+        String mode;
+        switch (selection.mode()) {
+            case CUSTOM -> {
+                offsets = new java.util.LinkedHashSet<>(selection.offsets());
+                mode = "CUSTOM";
+            }
+            case RESET -> {
+                store.removeProfile(profileKey);
+                offsets = MatchInspector.autoSelect(locations);
+                mode = "AUTO";
+            }
+            default -> {
+                List<String> profile = store.profile(profileKey);
+                Set<Long> fromProfile = profile == null ? Set.of() : MatchInspector.bySignatures(locations, profile);
+                if (!fromProfile.isEmpty()) {
+                    offsets = fromProfile;
+                    mode = "PROFILE";
+                } else {
+                    offsets = MatchInspector.autoSelect(locations);
+                    mode = "AUTO";
+                }
+            }
+        }
+        List<String> signatures = locations.stream()
+                .filter(l -> offsets.contains(l.offset()))
+                .map(MatchLocation::signature)
+                .toList();
+        if (selection.mode() == Selection.Mode.CUSTOM) {
+            store.setProfile(profileKey, signatures);
+        }
+        return new Chosen(offsets, mode, signatures);
+    }
+
+    /** Ключ профілю: гра + назва файлу (у Відьмаку однаковий witcher3.exe для DX11 і DX12). */
+    public static String profileKey(String gameId, Path file) {
+        return gameId + "|" + file.getFileName().toString().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Усі місця з 16:9 у файлі з поясненням, що це за місця. Для вже зміненого файлу дивимось
+     * у резервну копію — там оригінал, тож видно й ті місця, що вже замінені.
+     */
+    public List<MatchLocation> locations(Path file, Set<ValueFormat> formats) throws IOException {
+        Path source = file;
+        Optional<PatchRecord> record = store.find(file);
+        if (record.isPresent() && Files.isRegularFile(Path.of(record.get().backupFile()))) {
+            source = Path.of(record.get().backupFile());
+        }
+        List<ValueFormat> formatList = Arrays.stream(ValueFormat.values()).filter(formats::contains).toList();
+        List<byte[]> finds = new ArrayList<>();
+        for (ValueFormat f : formatList) {
+            finds.add(f.encode(AspectRatio.STANDARD));
+        }
+        ScanResult scan = scanner.scan(source, finds, ProgressListener.NONE);
+        return MatchInspector.inspect(source, hits(buildChanges(scan, finds, finds), formatList, finds));
+    }
+
+    /** Які місця було б вибрано зараз (профіль або автоматично) — для показу в інтерфейсі. */
+    public Set<Long> defaultSelection(String gameId, Path file, List<MatchLocation> locations) {
+        List<String> profile = store.profile(profileKey(gameId, file));
+        Set<Long> fromProfile = profile == null ? Set.of() : MatchInspector.bySignatures(locations, profile);
+        return fromProfile.isEmpty() ? MatchInspector.autoSelect(locations) : fromProfile;
+    }
+
+    private static List<MatchInspector.Hit> hits(List<PatchChange> changes, List<ValueFormat> formats,
+                                                 List<byte[]> finds) {
+        List<MatchInspector.Hit> hits = new ArrayList<>();
+        for (PatchChange c : changes) {
+            for (int k = 0; k < formats.size(); k++) {
+                if (Hex.compact(finds.get(k)).equals(c.original())) {
+                    hits.add(new MatchInspector.Hit(c.offset(), formats.get(k)));
+                    break;
+                }
+            }
+        }
+        return hits;
     }
 
     /** Повторно застосовує патч після оновлення гри з тими самими налаштуваннями. */

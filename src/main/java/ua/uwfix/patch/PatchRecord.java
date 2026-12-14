@@ -25,12 +25,34 @@ import java.util.List;
  * @param patchedModified час зміни файлу після заміни (мс) — для швидкої перевірки без хешування
  * @param patchedAt       дата й час заміни (ISO-8601)
  * @param changes         список замін
+ * @param selection       як вибирались місця: AUTO, PROFILE або CUSTOM ({@code null} — записи до версії 1.9,
+ *                        коли змінювались усі знайдені місця)
+ * @param signatures      «підписи» змінених місць (див. {@link ua.uwfix.analysis.MatchLocation#signature()})
+ * @param skipped         скільки знайдених місць залишено без змін
  */
 public record PatchRecord(String gameId, String gameName, String file, String backupFile,
                           int ratioWidth, int ratioHeight, List<String> formats,
                           String originalSha256, String patchedSha256,
                           long patchedSize, long patchedModified, String patchedAt,
-                          List<PatchChange> changes) {
+                          List<PatchChange> changes,
+                          String selection, List<String> signatures, int skipped) {
+
+    /** Запис без відомостей про вибір місць (як у версіях до 1.9). */
+    public PatchRecord(String gameId, String gameName, String file, String backupFile,
+                       int ratioWidth, int ratioHeight, List<String> formats,
+                       String originalSha256, String patchedSha256,
+                       long patchedSize, long patchedModified, String patchedAt,
+                       List<PatchChange> changes) {
+        this(gameId, gameName, file, backupFile, ratioWidth, ratioHeight, formats, originalSha256, patchedSha256,
+                patchedSize, patchedModified, patchedAt, changes, null, null, 0);
+    }
+
+    /** Той самий запис для файлу в новому місці (бібліотеку гри перенесено на інший диск). */
+    public PatchRecord relocated(String newFile, String newBackup) {
+        return new PatchRecord(gameId, gameName, newFile, newBackup, ratioWidth, ratioHeight, formats,
+                originalSha256, patchedSha256, patchedSize, patchedModified, patchedAt, changes,
+                selection, signatures, skipped);
+    }
 
     public AspectRatio ratio() {
         return new AspectRatio(ratioWidth, ratioHeight);

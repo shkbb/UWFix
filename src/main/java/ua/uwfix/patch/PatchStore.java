@@ -89,6 +89,22 @@ public final class PatchStore {
         state.patches.removeIf(r -> key(Path.of(r.file())).equals(key));
     }
 
+    // ---------- профілі ігор ----------
+
+    /** Збережений вибір місць для файлу гри або {@code null}. */
+    public synchronized List<String> profile(String key) {
+        List<String> value = state.profiles.get(key);
+        return value == null ? null : List.copyOf(value);
+    }
+
+    public synchronized void setProfile(String key, List<String> signatures) {
+        state.profiles.put(key, new ArrayList<>(signatures));
+    }
+
+    public synchronized void removeProfile(String key) {
+        state.profiles.remove(key);
+    }
+
     // ---------- налаштування ----------
 
     public synchronized void setTarget(Integer width, Integer height) {

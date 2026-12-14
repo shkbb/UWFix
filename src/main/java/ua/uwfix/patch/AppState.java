@@ -1,7 +1,9 @@
 package ua.uwfix.patch;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Усе, що програма пам'ятає між запусками. Серіалізується в JSON бібліотекою Gson. */
 public final class AppState {
@@ -25,6 +27,12 @@ public final class AppState {
 
     List<ManualGameEntry> manualGames = new ArrayList<>();
     List<PatchRecord> patches = new ArrayList<>();
+
+    /**
+     * Профілі ігор: які місця з 16:9 користувач вибрав сам. Ключ — «гра|файл»,
+     * значення — «підписи» місць (байти навколо числа), щоб знайти їх і після оновлення гри.
+     */
+    Map<String, List<String>> profiles = new LinkedHashMap<>();
 
     public Integer targetWidth() {
         return targetWidth;
@@ -65,6 +73,9 @@ public final class AppState {
         }
         if (patches == null) {
             patches = new ArrayList<>();
+        }
+        if (profiles == null) {
+            profiles = new LinkedHashMap<>();
         }
     }
 }
