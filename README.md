@@ -40,6 +40,8 @@ not taken from a fixed table.
   - only the 4 (or 8) bytes found are changed, the rest of the file is not rewritten;
   - before each write the expected bytes are verified;
   - SHA-256 checksums of the original and the result are stored.
+- **Only the right places are changed**: UWFix reads the structure of the executable (PE / ELF sections) and looks at each 16:9 separately. An instruction in code that assigns 16:9 to an object (`mov dword [rbx+0x138], 1.7777778` — the cutscene camera in The Witcher 3) is changed automatically; a table of similar numbers in data (1.75, 1.77, 1.8…) is left alone, because the interface often uses it too. All places can be seen and toggled in the “16:9 found” column; the chosen variant is applied straight away for a quick check in the game and is remembered for that game.
+- **Moved libraries**: if a Steam library is moved to another drive, UWFix finds the patched file in the new place by the game's ID, so re-applying after updates keeps working.
 - **Resolution unlock**: for games that don't offer 3440×1440 in their menu, UWFix writes it straight into the game settings — `GameUserSettings.ini` (Unreal Engine 4/5, including per-account `Saved_Steam_<id>` folders), `*Engine.ini` (Unreal Engine 3, e.g. Life is Strange), the registry (Unity), `video.txt` (Source) or `*Prefs.ini` (Skyrim, Fallout).
 - **Play button**: launches the game via Steam / Epic / Ubisoft Connect (achievements and cloud saves keep working) or directly via its .exe.
 - **One-click restore** — even without the backup, because UWFix knows every changed location.
@@ -70,7 +72,7 @@ For every engine UWFix shows an honest hint: where the 16:9 replacement helps, w
 
 - The method works only if the game stores 16:9 as a ready-made number. If the ratio is computed differently, UWFix will say “The 16:9 value was not found”.
 - **Pre-rendered 16:9 video cutscenes cannot be fixed**: there is no picture on the sides in the video itself.
-- In some games the UI may stretch after patching — just press “Restore original”.
+- In some games the UI may still stretch after patching — open the list of places in the “16:9 found” column and turn off the ones you don't need, or press “Restore original”.
 - Game settings appear after the first launch — run the game once before setting the resolution in UWFix.
 - Microsoft Store / Xbox Game Pass games are write-protected.
 - Do not use it for online games with anti-cheat.
@@ -104,6 +106,10 @@ UWFix also works on Linux — both for Windows games that run through Proton (St
 | Game analysis | Anti-cheat warning |
 |---|---|
 | ![Analysis](docs/screenshots/en/02-analysis.png) | ![Anti-cheat](docs/screenshots/en/05-anticheat.png) |
+
+| Places with 16:9 in a file |
+|---|
+| ![Places](docs/screenshots/en/06-locations.png) |
 
 </details>
 
@@ -180,10 +186,10 @@ flowchart LR
 
 ## Testing
 
-228 unit tests (JUnit 5), run on Windows and Linux: ratio-to-bytes conversion, three search algorithms (checked against a reference
+241 unit tests (JUnit 5), run on Windows and Linux: ratio-to-bytes conversion, three search algorithms (checked against a reference
 on random data), streaming scan with various chunk sizes, VDF / .reg / JSON parsers, file selection for
 different engines, the full “patch → game update → re-apply → restore” cycle, a corrupted state file,
-translation completeness (same keys and parameters in both languages), version comparison and safe unpacking of updates (including archives with paths escaping the folder), icon extraction from a synthetic PE file (PNG and BMP icons with a transparency mask), Linux game discovery (Steam roots, Heroic), reading and editing the Wine registry `user.reg`, finding a game's Proton prefix, unpacking .tar.gz, ELF recognition and native Linux game layouts (Unity, Unreal, Source, Godot, GameMaker), Unity `prefs` XML.
+translation completeness (same keys and parameters in both languages), version comparison and safe unpacking of updates (including archives with paths escaping the folder), icon extraction from a synthetic PE file (PNG and BMP icons with a transparency mask), Linux game discovery (Steam roots, Heroic), reading and editing the Wine registry `user.reg`, finding a game's Proton prefix, unpacking .tar.gz, ELF recognition and native Linux game layouts (Unity, Unreal, Source, Godot, GameMaker), Unity `prefs` XML, PE/ELF section parsing and classification of 16:9 places (instruction encodings, data tables), choosing places and game profiles, finding a game moved to another library.
 
 Search algorithms on 128 MB of machine-code-like data (`mvnw test -Pbenchmark`):
 
