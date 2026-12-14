@@ -3,6 +3,7 @@ package ua.uwfix.patch;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
+import ua.uwfix.model.Game;
 import ua.uwfix.system.Os;
 
 import java.io.IOException;
@@ -87,6 +88,62 @@ public final class PatchStore {
     public synchronized void remove(Path target) {
         String key = key(target);
         state.patches.removeIf(r -> key(Path.of(r.file())).equals(key));
+    }
+
+    // ---------- перенесення ігор ----------
+
+    /**
+     * Знаходить файли, які гра має вже в іншому місці: наприклад, бібліотеку Steam перенесли з диска C
+     * на диск F. Запис шукається за грою ({@link Game#id()}, для Steam — AppID), а файл усередині
+     * нової папки гри — за найдовшою спільною частиною старого шляху
+     * (див. {@link #relocatedPath(Path, Path)}).
+     *
+     * @param games ігри, знайдені в лаунчерах зараз
+     * @return записи, шлях яких оновлено (новий вигляд)
+     */
+    public synchronized List<PatchRecord> relocate(List<Game> games) {
+        List<PatchRecord> moved = new ArrayList<>();
+        for (int i = 0; i < state.patches.size(); i++) {
+            PatchRecord record = state.patches.get(i);
+            Path oldFile = Path.of(record.file());
+            if (Files.exists(oldFile)) {
+                continue;
+            }
+            for (Game game : games) {
+                if (!game.id().equals(record.gameId())) {
+                    continue;
+                }
+                Optional<Path> found = relocatedPath(oldFile, game.installDir());
+                if (found.isPresent() && find(found.get()).isEmpty()) {
+                    Path newFile = found.get().toAbsolutePath().normalize();
+                    Path backup = Patcher.backupPath(newFile);
+                    String backupFile = Files.isRegularFile(backup) ? backup.toString() : record.backupFile();
+                    PatchRecord updated = record.relocated(newFile.toString(), backupFile);
+                    state.patches.set(i, updated);
+                    moved.add(updated);
+                }
+                break;
+            }
+        }
+        return moved;
+    }
+
+    /**
+     * Той самий файл у новій папці гри. Беремо «хвости» старого шляху від найдовшого до найкоротшого:
+     * {@code program files (x86)\steam\steamapps\common\The Witcher 3\bin\x64_dx12\witcher3.exe},
+     * …, {@code bin\x64_dx12\witcher3.exe} — і перший, що існує всередині нової папки, і є файлом.
+     * Найдовший — щоб не сплутати з однойменним файлом в іншій підпапці (bin\x64\witcher3.exe).
+     */
+    static Optional<Path> relocatedPath(Path oldFile, Path newInstallDir) {
+        Path old = oldFile.normalize();
+        int count = old.getNameCount();
+        for (int i = 0; i < count; i++) {
+            Path candidate = newInstallDir.resolve(old.subpath(i, count).toString());
+            if (Files.isRegularFile(candidate)) {
+                return Optional.of(candidate);
+            }
+        }
+        return Optional.empty();
     }
 
     // ---------- профілі ігор ----------

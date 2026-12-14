@@ -570,6 +570,7 @@ public final class MainController {
             loadingGames = false;
             String keepId = selectId != null ? selectId : currentGame != null ? currentGame.id() : null;
             keepingSelection(() -> games.setAll(task.getValue()));
+            relocateMovedGames(task.getValue());
             refreshBadges();
             log(I18n.t("log.gamesUpdated", games.size()));
 
@@ -599,6 +600,22 @@ public final class MainController {
             log(I18n.t("log.gamesError", String.valueOf(task.getException())));
         });
         context.executor().submit(task);
+    }
+
+    /** Бібліотеку гри перенесли (наприклад, Steam з диска C на F) — оновлюємо шляхи в записах про патчі. */
+    private void relocateMovedGames(List<Game> found) {
+        List<PatchRecord> moved = store.relocate(found);
+        if (moved.isEmpty()) {
+            return;
+        }
+        for (PatchRecord r : moved) {
+            log(I18n.t("log.relocated", r.gameName(), r.file()));
+        }
+        try {
+            store.save();
+        } catch (IOException e) {
+            log(I18n.t("log.error", String.valueOf(e.getMessage())));
+        }
     }
 
     private List<Game> manualGames() {
