@@ -40,7 +40,7 @@ not taken from a fixed table.
   - only the 4 (or 8) bytes found are changed, the rest of the file is not rewritten;
   - before each write the expected bytes are verified;
   - SHA-256 checksums of the original and the result are stored.
-- **Only the right places are changed**: UWFix reads the structure of the executable (PE / ELF sections) and looks at each 16:9 separately. An instruction in code that assigns 16:9 to an object (`mov dword [rbx+0x138], 1.7777778` — the cutscene camera in The Witcher 3) is changed automatically; a table of similar numbers in data (1.75, 1.77, 1.8…) is left alone, because the interface often uses it too. All places can be seen and toggled in the “16:9 found” column; the chosen variant is applied straight away for a quick check in the game and is remembered for that game.
+- **Only the right places are changed**: UWFix reads the structure of the executable (PE / ELF sections) and looks at each 16:9 separately. It counts which instructions read each place: an assignment in code (`mov dword [rbx+0x138], 1.7777778`) and a constant that instructions load directly (`vmovss xmm1, [rip+…]`) are changed automatically; an array element the code never reads directly — only by index from the start of the table — is left alone, because the interface often uses such arrays. Checked in The Witcher 3: cutscenes are full-width, and the HUD stays in place. All places can be seen and toggled in the “16:9 found” column; the chosen variant is applied straight away for a quick check in the game and is remembered for that game.
 - **Moved libraries**: if a Steam library is moved to another drive, UWFix finds the patched file in the new place by the game's ID, so re-applying after updates keeps working.
 - **Resolution unlock**: for games that don't offer 3440×1440 in their menu, UWFix writes it straight into the game settings — `GameUserSettings.ini` (Unreal Engine 4/5, including per-account `Saved_Steam_<id>` folders), `*Engine.ini` (Unreal Engine 3, e.g. Life is Strange), the registry (Unity), `video.txt` (Source) or `*Prefs.ini` (Skyrim, Fallout).
 - **Play button**: launches the game via Steam / Epic / Ubisoft Connect (achievements and cloud saves keep working) or directly via its .exe.
@@ -186,10 +186,10 @@ flowchart LR
 
 ## Testing
 
-241 unit tests (JUnit 5), run on Windows and Linux: ratio-to-bytes conversion, three search algorithms (checked against a reference
+242 unit tests (JUnit 5), run on Windows and Linux: ratio-to-bytes conversion, three search algorithms (checked against a reference
 on random data), streaming scan with various chunk sizes, VDF / .reg / JSON parsers, file selection for
 different engines, the full “patch → game update → re-apply → restore” cycle, a corrupted state file,
-translation completeness (same keys and parameters in both languages), version comparison and safe unpacking of updates (including archives with paths escaping the folder), icon extraction from a synthetic PE file (PNG and BMP icons with a transparency mask), Linux game discovery (Steam roots, Heroic), reading and editing the Wine registry `user.reg`, finding a game's Proton prefix, unpacking .tar.gz, ELF recognition and native Linux game layouts (Unity, Unreal, Source, Godot, GameMaker), Unity `prefs` XML, PE/ELF section parsing and classification of 16:9 places (instruction encodings, data tables), choosing places and game profiles, finding a game moved to another library.
+translation completeness (same keys and parameters in both languages), version comparison and safe unpacking of updates (including archives with paths escaping the folder), icon extraction from a synthetic PE file (PNG and BMP icons with a transparency mask), Linux game discovery (Steam roots, Heroic), reading and editing the Wine registry `user.reg`, finding a game's Proton prefix, unpacking .tar.gz, ELF recognition and native Linux game layouts (Unity, Unreal, Source, Godot, GameMaker), Unity `prefs` XML, PE/ELF section parsing and classification of 16:9 places (instruction encodings, direct reads from code, arrays), choosing places and game profiles, finding a game moved to another library.
 
 Search algorithms on 128 MB of machine-code-like data (`mvnw test -Pbenchmark`):
 
