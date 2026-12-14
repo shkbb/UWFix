@@ -40,6 +40,11 @@ public enum ValueFormat {
         return encode(ratio.value());
     }
 
+    /** Скільки байтів займає число. */
+    public int size() {
+        return this == FLOAT32 ? 4 : 8;
+    }
+
     public String description() {
         return description;
     }

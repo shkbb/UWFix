@@ -135,6 +135,10 @@ class I18nTest {
             for (GameSource source : GameSource.values()) {
                 assertFalse(source.displayName().startsWith("source."), language + ": " + source);
             }
+            for (ua.uwfix.analysis.MatchKind kind : ua.uwfix.analysis.MatchKind.values()) {
+                assertFalse(kind.displayName().startsWith("match."), language + ": " + kind);
+                assertFalse(kind.hint().startsWith("match."), language + ": " + kind);
+            }
         }
     }
 
