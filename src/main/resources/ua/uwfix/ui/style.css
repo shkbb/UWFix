@@ -430,6 +430,18 @@
 
 /* ---------- Таблиця файлів ---------- */
 
+/* «Знайдено 16:9» — посилання на список місць у файлі */
+.matches-link {
+    -fx-text-fill: -uw-text;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+}
+
+.matches-link:hover {
+    -fx-text-fill: -uw-accent;
+    -fx-underline: true;
+}
+
 .file-table {
     -fx-background-color: -uw-surface;
     -fx-background-radius: 10;
@@ -634,6 +646,22 @@
 .uw-dialog > .header-panel .label {
     -fx-font-size: 14.5px;
     -fx-font-weight: bold;
+}
+
+/* Головна кнопка діалогу — у кольорі акценту, як «Виправити катсцени» */
+.uw-dialog .button:default {
+    -fx-background-color: -uw-accent;
+    -fx-text-fill: -uw-on-accent;
+    -fx-font-weight: bold;
+}
+
+.uw-dialog .button:default:hover {
+    -fx-background-color: -uw-accent-hover;
+}
+
+/* Байти й числа в діалозі місць — моноширинним шрифтом, щоб стовпчики стояли рівно */
+.mono-column.table-cell {
+    -fx-font-family: "Consolas", "DejaVu Sans Mono", "Noto Sans Mono", monospace;
 }
 
 .uw-dialog .content.label {

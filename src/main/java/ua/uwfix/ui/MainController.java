@@ -50,6 +50,7 @@ import javafx.util.Duration;
 import ua.uwfix.App;
 import ua.uwfix.analysis.BinaryCandidate;
 import ua.uwfix.analysis.BinaryFormat;
+import ua.uwfix.analysis.MatchLocation;
 import ua.uwfix.analysis.GameAnalysis;
 import ua.uwfix.model.AspectRatio;
 import ua.uwfix.model.Game;
@@ -58,6 +59,7 @@ import ua.uwfix.model.ValueFormat;
 import ua.uwfix.patch.ManualGameEntry;
 import ua.uwfix.patch.PatchException;
 import ua.uwfix.patch.PatchRecord;
+import ua.uwfix.patch.Selection;
 import ua.uwfix.patch.PatchStore;
 import ua.uwfix.patch.Patcher;
 import ua.uwfix.patch.Patcher.FileState;
@@ -450,9 +452,10 @@ public final class MainController {
         fixedWidth(sizeCol, 92);
         sizeCol.setStyle("-fx-alignment: CENTER-RIGHT;");
 
-        TableColumn<FileRow, String> matchesCol = new TableColumn<>(I18n.t("table.found"));
-        matchesCol.setCellValueFactory(c -> new javafx.beans.property.SimpleStringProperty(matchesText(c.getValue())));
-        fixedWidth(matchesCol, 130);
+        TableColumn<FileRow, FileRow> matchesCol = new TableColumn<>(I18n.t("table.found"));
+        matchesCol.setCellValueFactory(c -> new javafx.beans.property.SimpleObjectProperty<>(c.getValue()));
+        matchesCol.setCellFactory(col -> new MatchesCell());
+        fixedWidth(matchesCol, 150);
         matchesCol.setStyle("-fx-alignment: CENTER;");
 
         TableColumn<FileRow, FileRow> stateCol = new TableColumn<>(I18n.t("table.state"));
@@ -791,13 +794,17 @@ public final class MainController {
         for (PatchRecord r : store.forGame(game.id())) {
             tracked.add(Path.of(r.file()));
         }
-        Task<GameAnalysis> task = backgroundTask(listener -> context.analyzer().analyze(game, tracked, listener));
+        Task<AnalysisResult> task = backgroundTask(listener -> {
+            GameAnalysis analysis = context.analyzer().analyze(game, tracked, listener);
+            return new AnalysisResult(analysis, excessFiles(game, analysis));
+        });
         analysisTask = task;
         showProgress(task);
         task.setOnSucceeded(e -> {
             hideProgress();
             if (game.equals(currentGame)) {
-                showAnalysis(task.getValue());
+                excessFiles = task.getValue().excess();
+                showAnalysis(task.getValue().analysis());
             }
         });
         task.setOnFailed(e -> {
@@ -810,6 +817,40 @@ public final class MainController {
         });
         task.setOnCancelled(e -> hideProgress());
         context.executor().submit(task);
+    }
+
+    /** Результат аналізу і файли, змінені в «зайвих» місцях. */
+    private record AnalysisResult(GameAnalysis analysis, Set<Path> excess) {
+    }
+
+    /** Файли поточної гри, змінені в більшій кількості місць, ніж треба (див. {@link FileRow#excess()}). */
+    private Set<Path> excessFiles = Set.of();
+
+    /**
+     * Пропатчені файли, у яких змінено інші місця, ніж програма вибрала б зараз. Порівнюємо зі
+     * збереженим записом; місця шукаються в резервній копії (оригіналі). Викликається у фоні.
+     */
+    private Set<Path> excessFiles(Game game, GameAnalysis analysis) {
+        Set<Path> result = new HashSet<>();
+        for (BinaryCandidate c : analysis.candidates()) {
+            PatchRecord record = store.find(c.file()).orElse(null);
+            if (record == null || !record.patchedSha256().equalsIgnoreCase(c.sha256())) {
+                continue;
+            }
+            try {
+                Set<ValueFormat> formats = EnumSet.noneOf(ValueFormat.class);
+                record.formats().forEach(f -> formats.add(ValueFormat.valueOf(f)));
+                List<MatchLocation> locations = patcher.locations(c.file(), formats);
+                Set<Long> patched = new HashSet<>();
+                record.changes().forEach(ch -> patched.add(ch.offset()));
+                if (!patched.equals(patcher.defaultSelection(game.id(), c.file(), locations))) {
+                    result.add(c.file());
+                }
+            } catch (IOException | RuntimeException ex) {
+                // не вдалося перевірити — показуємо файл як звичайно
+            }
+        }
+        return result;
     }
 
     private void showAnalysis(GameAnalysis analysis) {
@@ -825,6 +866,7 @@ public final class MainController {
             PatchRecord record = store.find(c.file()).orElse(null);
             FileState state = record == null ? FileState.ORIGINAL : patcher.state(c.file(), c.sha256());
             FileRow row = new FileRow(c, state, record);
+            row.setExcess(state == FileState.PATCHED && excessFiles.contains(c.file()));
             row.selectedProperty().addListener((o, a, b) -> updateStatus());
             newRows.add(row);
         }
@@ -851,11 +893,14 @@ public final class MainController {
         int matches = rows.stream().filter(r -> r.state() == FileState.ORIGINAL)
                 .mapToInt(r -> r.candidate().totalMatches()).sum();
         long selectedCount = rows.stream().filter(FileRow::isSelected).count();
+        boolean excess = patched.stream().anyMatch(FileRow::excess);
 
         if (rows.isEmpty()) {
             setStatus("∅", "status-idle", I18n.t("status.notFound.title"), I18n.t("status.notFound.text"));
         } else if (!changed.isEmpty()) {
             setStatus("⬆", "status-warn", I18n.t("status.updated.title"), I18n.t("status.updated.text"));
+        } else if (excess) {
+            setStatus("!", "status-warn", I18n.t("status.excess.title"), I18n.t("status.excess.text"));
         } else if (!patched.isEmpty()) {
             PatchRecord r = patched.get(0).record();
             int count = patched.stream().mapToInt(p -> p.record().changes().size()).sum();
@@ -873,11 +918,13 @@ public final class MainController {
 
         List<FileRow> selectedRows = rows.stream().filter(FileRow::isSelected).toList();
         boolean alreadyDone = !selectedRows.isEmpty() && selectedRows.stream().allMatch(r ->
-                r.state() == FileState.PATCHED && r.record().ratio().equals(target));
+                r.state() == FileState.PATCHED && r.record().ratio().equals(target) && !r.excess());
         boolean otherRatio = selectedRows.stream().anyMatch(r ->
                 r.state() == FileState.PATCHED && !r.record().ratio().equals(target));
         if (!changed.isEmpty()) {
             fixButton.setText(I18n.t("action.reapply"));
+        } else if (selectedRows.stream().anyMatch(FileRow::excess)) {
+            fixButton.setText(I18n.t("action.safer"));
         } else if (alreadyDone) {
             fixButton.setText(I18n.t("action.alreadyFixed"));
         } else if (otherRatio && target != null) {
@@ -926,9 +973,7 @@ public final class MainController {
                 Path file = files.get(i);
                 Patcher.PatchOutcome outcome = patcher.apply(game.id(), game.name(), file, target, formats,
                         part(listener, i, files.size()));
-                report.add(outcome.nothingFound()
-                        ? I18n.t("report.notFound", file.getFileName().toString())
-                        : I18n.t("report.replaced", file.getFileName().toString(), outcome.replaced()));
+                report.add(reportLine(file, outcome));
             }
             return report;
         }, report -> {
@@ -936,6 +981,130 @@ public final class MainController {
             refreshBadges();
             analyze(game);
         }, game);
+    }
+
+    private static String reportLine(Path file, Patcher.PatchOutcome outcome) {
+        String name = file.getFileName().toString();
+        if (outcome.nothingFound()) {
+            return I18n.t("report.notFound", name);
+        }
+        if (outcome.replaced() == 0) {
+            return I18n.t("report.noneChosen", name, outcome.skipped());
+        }
+        return outcome.skipped() > 0
+                ? I18n.t("report.replacedSkipped", name, outcome.replaced(), outcome.skipped())
+                : I18n.t("report.replaced", name, outcome.replaced());
+    }
+
+    /** Місця, де знайдено 16:9, і що буде змінено. */
+    private record LocationsData(List<MatchLocation> locations, Set<Long> chosen) {
+    }
+
+    /**
+     * Діалог «Місця у файлі»: перемикачі для кожного місця. Вибраний варіант одразу застосовується
+     * до файлу — так зручно порівнювати варіанти в грі; «Відновити оригінал» повертає все як було.
+     */
+    private void openLocations(FileRow row) {
+        Game game = currentGame;
+        AspectRatio target = targetRatio();
+        if (game == null || busy) {
+            return;
+        }
+        Path file = row.candidate().file();
+        Set<ValueFormat> formats = doubleCheck.isSelected()
+                ? EnumSet.allOf(ValueFormat.class) : EnumSet.of(ValueFormat.FLOAT32);
+        Task<LocationsData> task = backgroundTask(listener -> {
+            List<MatchLocation> locations = patcher.locations(file, formats);
+            Set<Long> chosen = row.record() != null
+                    ? row.record().changes().stream().map(c -> c.offset()).collect(java.util.stream.Collectors.toSet())
+                    : patcher.defaultSelection(game.id(), file, locations);
+            return new LocationsData(locations, chosen);
+        });
+        task.setOnSucceeded(e -> {
+            if (!game.equals(currentGame) || busy) {
+                return;
+            }
+            LocationsData data = task.getValue();
+            if (data.locations().isEmpty()) {
+                Dialogs.info(stage, I18n.t("dialog.noFiles.header"), I18n.t("report.notFound", file.getFileName().toString()));
+                return;
+            }
+            Path snapshot = dialogSnapshot;
+            Optional<Selection> choice = LocationsDialog.show(stage, row.candidate().fileName(), data.locations(),
+                    data.chosen(), snapshot == null ? null : dialog -> snapshotDialog(dialog, snapshot));
+            if (choice.isEmpty() || target == null || target.isStandard()) {
+                return;
+            }
+            if (row.candidate().isProgram() && SystemShell.isRunning(file)) {
+                Dialogs.error(stage, I18n.t("dialog.running.header"), I18n.t("dialog.running.text", row.candidate().fileName()));
+                return;
+            }
+            log(I18n.t("log.variant", game.name(), file.getFileName().toString()));
+            runBusy(listener -> patcher.apply(game.id(), game.name(), file, target, formats, choice.get(), listener),
+                    outcome -> {
+                        log(reportLine(file, outcome));
+                        refreshBadges();
+                        analyze(game);
+                    }, game);
+        });
+        task.setOnFailed(e -> handleError(task.getException()));
+        context.executor().submit(task);
+    }
+
+    /** Демо-режим: куди зберегти знімок діалогу місць ({@code --action=locations}). */
+    private Path dialogSnapshot;
+
+    private void snapshotDialog(javafx.scene.control.Dialog<?> dialog, Path target) {
+        PauseTransition settle = new PauseTransition(Duration.millis(700));
+        settle.setOnFinished(e -> {
+            saveSnapshot(dialog.getDialogPane(), target);
+            // спершу закрити діалог (вийти з його showAndWait), а вже потім програму
+            dialog.setResult(null);
+            dialog.close();
+            Platform.runLater(Platform::exit);
+        });
+        settle.play();
+    }
+
+    private void saveSnapshot(javafx.scene.Parent root, Path target) {
+        try {
+            double scale = stage.getOutputScaleX();
+            SnapshotParameters params = new SnapshotParameters();
+            params.setTransform(Transform.scale(scale, scale));
+            root.applyCss();
+            root.layout();
+            WritableImage image = root.snapshot(params, null);
+            PngWriter.write(image, target);
+            System.out.println("Snapshot saved: " + target.toAbsolutePath());
+        } catch (IOException ex) {
+            System.err.println("Snapshot failed: " + ex);
+        }
+    }
+
+    /** «замінено 1 з 3 ›» — посилання, що відкриває список місць у файлі. */
+    private final class MatchesCell extends TableCell<FileRow, FileRow> {
+        private final Hyperlink link = new Hyperlink();
+
+        MatchesCell() {
+            link.getStyleClass().add("matches-link");
+            link.setOnAction(e -> {
+                if (getItem() != null) {
+                    openLocations(getItem());
+                }
+            });
+            link.setTooltip(new Tooltip(I18n.t("locations.open")));
+        }
+
+        @Override
+        protected void updateItem(FileRow row, boolean empty) {
+            super.updateItem(row, empty);
+            if (empty || row == null) {
+                setGraphic(null);
+                return;
+            }
+            link.setText(matchesText(row) + " ›");
+            setGraphic(link);
+        }
     }
 
     @FXML
@@ -1369,7 +1538,10 @@ public final class MainController {
 
     private static String matchesText(FileRow row) {
         if (row.state() == FileState.PATCHED && row.record() != null) {
-            return I18n.t("table.replaced", row.record().changes().size());
+            int replaced = row.record().changes().size();
+            return row.record().skipped() > 0
+                    ? I18n.t("table.replacedOf", replaced, replaced + row.record().skipped())
+                    : I18n.t("table.replaced", replaced);
         }
         int f = row.candidate().matches(ValueFormat.FLOAT32);
         int d = row.candidate().matches(ValueFormat.FLOAT64);
@@ -1466,26 +1638,20 @@ public final class MainController {
                         onUpdate();
                     } else if (action.startsWith("search:")) {
                         searchField.setText(action.substring("search:".length()));
+                    } else if (action.equals("locations") && !rows.isEmpty()) {
+                        // знімок самого діалогу замість вікна; програму закриє знімок діалогу
+                        poll[0].stop();
+                        dialogSnapshot = target;
+                        openLocations(rows.stream().filter(FileRow::isSelected).findFirst().orElse(rows.get(0)));
                     }
                     return; // чекаємо, доки дія завершиться
                 }
                 poll[0].stop();
                 PauseTransition settle = new PauseTransition(Duration.millis(700));
                 settle.setOnFinished(ev -> {
-                    try {
-                        double scale = stage.getOutputScaleX();
-                        SnapshotParameters params = new SnapshotParameters();
-                        params.setTransform(Transform.scale(scale, scale));
-                        logPane.setAnimated(false);
-                        logPane.setExpanded(context.options().action() != null);
-                        stage.getScene().getRoot().applyCss();
-                        stage.getScene().getRoot().layout();
-                        WritableImage image = stage.getScene().getRoot().snapshot(params, null);
-                        PngWriter.write(image, target);
-                        System.out.println("Snapshot saved: " + target.toAbsolutePath());
-                    } catch (IOException ex) {
-                        System.err.println("Snapshot failed: " + ex);
-                    }
+                    logPane.setAnimated(false);
+                    logPane.setExpanded(context.options().action() != null);
+                    saveSnapshot(stage.getScene().getRoot(), target);
                     Platform.exit();
                 });
                 settle.play();

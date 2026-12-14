@@ -31,6 +31,32 @@ function New-DemoBinary([string]$relative, [int]$size, [int]$floats, [int]$doubl
     [System.IO.File]::WriteAllBytes($path, $data)
 }
 
+# Файл Windows (PE) з секціями .text і .rdata, 16:9 розставлено як у witcher3.exe:
+# присвоєння в коді (mov dword [rbx+0x138], 16/9), таблиця схожих чисел і окрема константа
+function New-DemoPe([string]$relative) {
+    $path = Join-Path $demoRoot $relative
+    New-Item -ItemType Directory -Force (Split-Path $path) | Out-Null
+    $data = [byte[]]::new(200000)
+    $w = [System.IO.BinaryWriter]::new([System.IO.MemoryStream]::new($data))
+    function At([int]$offset) { $w.BaseStream.Position = $offset }
+    At 0; $w.Write([byte[]](0x4D, 0x5A)); At 0x3C; $w.Write([int]0x80)
+    At 0x80; $w.Write([int]0x00004550); At 0x86; $w.Write([int16]2); At 0x94; $w.Write([int16]0xF0)
+    $table = 0x80 + 24 + 0xF0
+    foreach ($s in @(@('.text', 0x1000, 0x400, 0x60000020), @('.rdata', 0x2000, 0x1400, 0x40000040))) {
+        At $table; $w.Write([System.Text.Encoding]::ASCII.GetBytes($s[0]))
+        At ($table + 8); $w.Write([int]0x1000); $w.Write([int]$s[1]); $w.Write([int]0x1000); $w.Write([int]$s[2])
+        At ($table + 36); $w.Write([int]$s[3])
+        $table += 40
+    }
+    $ratio = [single](16.0 / 9.0)
+    At (0x500 - 6); $w.Write([byte[]](0xC7, 0x83, 0x38, 0x01, 0x00, 0x00)); $w.Write($ratio)
+    $w.Write([byte[]](0xC6, 0x83, 0x3C, 0x01, 0x00, 0x00, 0x01))
+    At (0x1500 - 8); foreach ($v in 1.8, 1.79, $ratio, 1.765, 1.753) { $w.Write([single]$v) }
+    At (0x1800 - 8); foreach ($v in 0.5, 1.0, $ratio, 2.0, 0.25) { $w.Write([single]$v) }
+    $w.Flush()
+    [System.IO.File]::WriteAllBytes($path, $data)
+}
+
 function New-DemoGames {
     if (Test-Path $demoRoot) { Remove-Item -Recurse -Force $demoRoot }
     # Unreal Engine 4/5 — головний приклад
@@ -47,6 +73,9 @@ function New-DemoGames {
     New-Item -ItemType Directory -Force (Join-Path $demoRoot 'Red Saga\content') | Out-Null
     New-DemoBinary 'Red Saga\bin\x64\redsaga.exe' 12000000 18 0
     New-DemoBinary 'Red Saga\bin\x64_dx12\redsaga.exe' 13000000 19 0
+    # Як The Witcher 3: 16:9 у коді та в таблицях даних (знімок діалогу «Місця з 16:9»)
+    New-Item -ItemType Directory -Force (Join-Path $demoRoot 'Witcher Demo\content') | Out-Null
+    New-DemoPe 'Witcher Demo\bin\x64_dx12\witcher3.exe'
     # Онлайн-гра з античитом
     New-Item -ItemType Directory -Force (Join-Path $demoRoot 'Arena Shooter\EasyAntiCheat') | Out-Null
     New-DemoBinary 'Arena Shooter\Arena\Binaries\Win64\Arena-Win64-Shipping.exe' 8000000 7 0
@@ -55,7 +84,7 @@ function New-DemoGames {
 function Reset-DemoState([string]$language) {
     if (Test-Path $demoHome) { Remove-Item -Recurse -Force $demoHome }
     New-Item -ItemType Directory -Force $demoHome | Out-Null
-    $games = @('Demo Ultra Game', 'Unity Adventure', 'Red Saga', 'Arena Shooter') |
+    $games = @('Demo Ultra Game', 'Unity Adventure', 'Red Saga', 'Witcher Demo', 'Arena Shooter') |
         ForEach-Object { @{ name = $_; path = (Join-Path $demoRoot $_) } }
     $state = @{ version = 1; language = $language; targetWidth = 3440; targetHeight = 1440;
                 manualGames = $games; patches = @() } | ConvertTo-Json -Depth 5
@@ -79,5 +108,6 @@ foreach ($language in 'en', 'uk') {
     Snap (Join-Path $shots '03-fixed.png') @('--select=Demo Ultra', '--action=fix')
     Snap (Join-Path $shots '04-restored.png') @('--select=Demo Ultra', '--action=restore')
     Snap (Join-Path $shots '05-anticheat.png') @('--select=Arena')
+    Snap (Join-Path $shots '06-locations.png') @('--select=Witcher Demo', '--action=locations')
 }
 Write-Host 'Знімки збережено в docs\screenshots' -ForegroundColor Green

@@ -13,6 +13,7 @@ public final class FileRow {
     private final FileState state;
     private final PatchRecord record;
     private final BooleanProperty selected;
+    private boolean excess;
 
     public FileRow(BinaryCandidate candidate, FileState state, PatchRecord record) {
         this.candidate = candidate;
@@ -40,5 +41,17 @@ public final class FileRow {
 
     public boolean isSelected() {
         return selected.get();
+    }
+
+    /**
+     * Файл змінено в більшій кількості місць, ніж програма вибрала б зараз (патч зроблено версією
+     * до 1.9, яка змінювала всі знайдені місця, — у The Witcher 3 через це виїжджав інтерфейс).
+     */
+    public boolean excess() {
+        return excess;
+    }
+
+    void setExcess(boolean value) {
+        excess = value;
     }
 }
