@@ -102,7 +102,8 @@ public final class LibraryCheck {
                     patcher.quickState(Path.of(r.file())) == Patcher.FileState.CHANGED_AFTER_PATCH);
             status = updated ? GameReport.Status.UPDATED : GameReport.Status.FIXED;
             fixedFor = records.get(0).ratio().resolutionText();
-        } else if (analysis.candidates().isEmpty()) {
+        } else if (toChange == 0) {
+            // 16:9 немає або воно лише в іншому форматі (double), який зараз не змінюється
             status = GameReport.Status.NOT_FOUND;
         } else {
             status = GameReport.Status.NOT_FIXED;
