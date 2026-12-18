@@ -57,7 +57,7 @@ final class LocationsDialog {
         return show(owner, fileName, locations, chosen, null);
     }
 
-    /** @param onShown викликається, коли діалог з'явився на екрані (демо-режим: знімок для документації) */
+    /** @param onShown якщо задано — діалог не показується, а передається сюди (демо-режим: знімок для документації) */
     static Optional<Selection> show(Window owner, String fileName, List<MatchLocation> locations, Set<Long> chosen,
                                     Consumer<Dialog<Selection>> onShown) {
         Dialog<Selection> dialog = new Dialog<>();
@@ -136,7 +136,8 @@ final class LocationsDialog {
             return button == auto ? Selection.reset() : null;
         });
         if (onShown != null) {
-            dialog.addEventHandler(javafx.scene.control.DialogEvent.DIALOG_SHOWN, e -> onShown.accept(dialog));
+            onShown.accept(dialog); // демо-режим: знімок без показу на екрані
+            return Optional.empty();
         }
         return dialog.showAndWait();
     }

@@ -42,7 +42,7 @@ final class ReportDialog {
         show(owner, reports, openGame, null);
     }
 
-    /** @param onShown викликається, коли діалог з'явився (демо-режим: знімок для документації) */
+    /** @param onShown якщо задано — діалог не показується, а передається сюди (демо-режим: знімок для документації) */
     static void show(Window owner, List<GameReport> reports, Consumer<Game> openGame,
                      Consumer<Dialog<Void>> onShown) {
         Dialog<Void> dialog = new Dialog<>();
@@ -93,7 +93,8 @@ final class ReportDialog {
         keepOpen(dialog, html, () -> save(dialog, reports, "html"));
         keepOpen(dialog, csv, () -> save(dialog, reports, "csv"));
         if (onShown != null) {
-            dialog.addEventHandler(javafx.scene.control.DialogEvent.DIALOG_SHOWN, e -> onShown.accept(dialog));
+            onShown.accept(dialog); // демо-режим: знімок без показу на екрані
+            return;
         }
         dialog.showAndWait();
     }

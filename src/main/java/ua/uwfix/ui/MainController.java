@@ -1087,20 +1087,47 @@ public final class MainController {
         PauseTransition settle = new PauseTransition(Duration.millis(700));
         settle.setOnFinished(e -> {
             saveSnapshot(dialog.getDialogPane(), target);
-            // спершу закрити діалог (вийти з його showAndWait), а вже потім програму
-            dialog.setResult(null);
-            dialog.close();
-            Platform.runLater(Platform::exit);
+            Platform.exit();
         });
         settle.play();
     }
 
+    /**
+     * Зберігає вигляд вузла в PNG. Вікно при цьому може бути не показане: тоді розмір береться
+     * зі сцени (головне вікно) або з бажаного розміру вузла (діалог), а розкладка й CSS
+     * застосовуються вручну.
+     */
     private void saveSnapshot(javafx.scene.Parent root, Path target) {
         try {
-            double scale = stage.getOutputScaleX();
+            if (root.getScene() == null) {
+                new javafx.scene.Scene(root);
+            }
+            double scale = stage.isShowing() ? stage.getOutputScaleX() : 1;
             SnapshotParameters params = new SnapshotParameters();
             params.setTransform(Transform.scale(scale, scale));
             root.applyCss();
+            if (root.getScene().getWindow() == null || !root.getScene().getWindow().isShowing()) {
+                boolean main = root == stage.getScene().getRoot();
+                double width = main ? stage.getScene().getWidth() : root.prefWidth(-1);
+                double height = main ? stage.getScene().getHeight() : root.prefHeight(width);
+                root.resize(width, height);
+                root.applyCss();
+                root.layout();
+                // Діалог поза екраном рахує текст з переносами як один рядок — дораховуємо висоту
+                // вмісту за його справжньою шириною, доки все не вміститься
+                if (root instanceof javafx.scene.control.DialogPane pane
+                        && pane.getContent() instanceof javafx.scene.layout.Region content) {
+                    for (int pass = 0; pass < 3; pass++) {
+                        double missing = content.prefHeight(content.getWidth()) - content.getHeight();
+                        if (missing <= 0.5) {
+                            break;
+                        }
+                        height += missing;
+                        root.resize(width, height);
+                        root.layout();
+                    }
+                }
+            }
             root.layout();
             WritableImage image = root.snapshot(params, null);
             PngWriter.write(image, target);

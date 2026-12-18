@@ -51,9 +51,13 @@ public final class App extends Application {
             }
         }
         MainController controller = loadUi();
-        stage.show();
-        // темний заголовок і рамка в кольорах програми (Windows; на Linux рамку малює віконний менеджер)
-        WindowsTheme.applyToActiveWindow();
+        if (context.options().snapshot() == null) {
+            stage.show();
+            // темний заголовок і рамка в кольорах програми (Windows; на Linux рамку малює віконний менеджер)
+            WindowsTheme.applyToActiveWindow();
+        }
+        // У режимі знімків (--snapshot) вікно не показується: інтерфейс малюється в пам'яті й одразу
+        // зберігається в PNG, тож на екрані нічого не з'являється і фокус не забирається.
         controller.onShown();
     }
 
