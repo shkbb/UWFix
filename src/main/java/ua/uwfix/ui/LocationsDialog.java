@@ -64,7 +64,7 @@ final class LocationsDialog {
         dialog.initOwner(owner);
         dialog.setTitle("UWFix");
         dialog.setHeaderText(I18n.t("locations.header", fileName));
-        Dialogs.style(dialog.getDialogPane());
+        Dialogs.style(dialog);
         dialog.setResizable(true);
 
         TableView<Row> table = new TableView<>();

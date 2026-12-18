@@ -12,6 +12,7 @@ import ua.uwfix.i18n.Language;
 import ua.uwfix.ui.AppContext;
 import ua.uwfix.ui.AppIcon;
 import ua.uwfix.ui.MainController;
+import ua.uwfix.ui.WindowChrome;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,6 +29,7 @@ public final class App extends Application {
 
     private AppContext context;
     private Stage stage;
+    private WindowChrome chrome;
 
     @Override
     public void start(Stage stage) throws Exception {
@@ -42,6 +44,8 @@ public final class App extends Application {
         }
         I18n.setLanguage(Language.detect(context.store().state().language()));
 
+        // власна темна рамка замість білого системного заголовка
+        chrome = WindowChrome.install(stage);
         stage.setMinWidth(960);
         stage.setMinHeight(620);
         try (InputStream icon = MainController.class.getResourceAsStream("icon.png")) {
@@ -68,14 +72,15 @@ public final class App extends Application {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+        chrome.setContent(root);
         if (stage.getScene() == null) {
-            Scene scene = new Scene(root, 1180, 760);
+            Scene scene = new Scene(chrome.frame(), 1180, 760);
+            chrome.attach(scene);
             scene.getStylesheets().add(
                     Objects.requireNonNull(MainController.class.getResource("style.css")).toExternalForm());
             stage.setScene(scene);
-        } else {
-            stage.getScene().setRoot(root); // розмір і положення вікна зберігаються
         }
+        // після зміни мови замінюється лише вміст рамки — розмір і положення вікна зберігаються
         stage.setTitle(I18n.t("app.title"));
         return controller;
     }

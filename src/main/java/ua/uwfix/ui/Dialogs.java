@@ -50,7 +50,7 @@ final class Dialogs {
         dialog.initOwner(owner);
         dialog.setTitle(I18n.t("dialog.resolution.title"));
         dialog.setHeaderText(I18n.t("dialog.resolution.header"));
-        style(dialog.getDialogPane());
+        style(dialog);
 
         TextField width = numberField(initial == null ? "" : String.valueOf(initial.width()));
         TextField height = numberField(initial == null ? "" : String.valueOf(initial.height()));
@@ -110,12 +110,34 @@ final class Dialogs {
         alert.setContentText(content);
         alert.getDialogPane().setMinWidth(480);
         alert.getDialogPane().setMinHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
-        style(alert.getDialogPane());
+        style(alert);
         return alert;
     }
 
-    static void style(DialogPane pane) {
+    /**
+     * Стиль програми: темна панель без білого системного заголовка. Перетягувати діалог можна
+     * за його шапку (там, де заголовок). Викликати до показу діалогу.
+     */
+    static void style(Dialog<?> dialog) {
+        dialog.initStyle(javafx.stage.StageStyle.UNDECORATED);
+        DialogPane pane = dialog.getDialogPane();
         pane.getStylesheets().add(Objects.requireNonNull(Dialogs.class.getResource("style.css")).toExternalForm());
         pane.getStyleClass().add("uw-dialog");
+
+        double[] press = new double[2];
+        boolean[] dragging = new boolean[1];
+        pane.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_PRESSED, e -> {
+            javafx.scene.Node header = pane.lookup(".header-panel");
+            double height = header != null && header.isVisible() ? header.getBoundsInParent().getMaxY() : 40;
+            dragging[0] = e.getY() <= height;
+            press[0] = e.getScreenX() - pane.getScene().getWindow().getX();
+            press[1] = e.getScreenY() - pane.getScene().getWindow().getY();
+        });
+        pane.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_DRAGGED, e -> {
+            if (dragging[0]) {
+                pane.getScene().getWindow().setX(e.getScreenX() - press[0]);
+                pane.getScene().getWindow().setY(e.getScreenY() - press[1]);
+            }
+        });
     }
 }

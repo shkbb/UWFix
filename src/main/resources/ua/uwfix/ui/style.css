@@ -227,6 +227,11 @@
     -fx-background-color: rgba(242, 169, 59, 0.10);
 }
 
+.badge-error {
+    -fx-text-fill: -uw-danger;
+    -fx-background-color: rgba(240, 97, 109, 0.15);
+}
+
 .badge-muted {
     -fx-text-fill: -uw-muted;
     -fx-background-color: rgba(142, 150, 164, 0.12);
@@ -637,6 +642,58 @@
 
 .uw-dialog {
     -fx-background-color: -uw-surface;
+    -fx-border-color: -uw-border;
+    -fx-border-width: 1;
+}
+
+/* ---------- Власна рамка вікна (WindowChrome) ---------- */
+
+.window-frame {
+    -fx-background-color: -uw-bg;
+    -fx-border-color: -uw-border;
+    -fx-border-width: 1;
+}
+
+.window-frame:maximized {
+    -fx-border-width: 0;
+}
+
+/* місце для кнопок заголовка праворуч у шапці */
+.window-frame .header {
+    -fx-padding: 14 150 14 20;
+}
+
+.window-button {
+    -fx-background-color: transparent;
+    -fx-background-radius: 0;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+    -fx-min-width: 46;
+    -fx-pref-width: 46;
+    -fx-min-height: 32;
+    -fx-pref-height: 32;
+}
+
+.window-button:hover {
+    -fx-background-color: rgba(255, 255, 255, 0.08);
+}
+
+.window-button:pressed {
+    -fx-background-color: rgba(255, 255, 255, 0.14);
+}
+
+.window-close:hover {
+    -fx-background-color: #c42b1c;
+}
+
+.window-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -uw-text;
+    -fx-stroke-width: 1;
+}
+
+.window-close:hover .window-icon {
+    -fx-stroke: white;
 }
 
 .uw-dialog > .header-panel {

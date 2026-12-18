@@ -652,7 +652,7 @@ public final class MainController {
         nameDialog.setTitle(I18n.t("addGame.title"));
         nameDialog.setHeaderText(I18n.t("addGame.header"));
         nameDialog.setContentText(I18n.t("addGame.name"));
-        Dialogs.style(nameDialog.getDialogPane());
+        Dialogs.style(nameDialog);
         Optional<String> name = nameDialog.showAndWait().map(String::strip).filter(s -> !s.isEmpty());
         if (name.isEmpty()) {
             return;
