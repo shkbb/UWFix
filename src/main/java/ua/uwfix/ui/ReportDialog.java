@@ -93,7 +93,7 @@ final class ReportDialog {
         keepOpen(dialog, html, () -> save(dialog, reports, "html"));
         keepOpen(dialog, csv, () -> save(dialog, reports, "csv"));
         if (onShown != null) {
-            dialog.setOnShown(e -> onShown.accept(dialog));
+            dialog.addEventHandler(javafx.scene.control.DialogEvent.DIALOG_SHOWN, e -> onShown.accept(dialog));
         }
         dialog.showAndWait();
     }

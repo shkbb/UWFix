@@ -41,12 +41,13 @@ if ($SkipTests) { $mvnArgs += '-DskipTests' }
 if ($LASTEXITCODE -ne 0) { throw 'Помилка збирання Maven' }
 
 Step 'Підготовка модулів для jlink'
-# jlink приймає лише справжні модулі: беремо jar програми, JavaFX для Windows і Gson
+# jlink приймає лише справжні модулі: беремо jar програми, JavaFX для Windows, Gson і JNA
 $mods = 'target\jpackage-modules'
 New-Item -ItemType Directory -Force $mods | Out-Null
 Copy-Item "target\uwfix-$version.jar" $mods
 Get-ChildItem target\libs -Filter 'javafx-*-win.jar' | Copy-Item -Destination $mods
 Get-ChildItem target\libs -Filter 'gson-*.jar' | Copy-Item -Destination $mods
+Get-ChildItem target\libs -Filter 'jna-*.jar' | Copy-Item -Destination $mods
 
 Step 'Іконка'
 $ico = 'target\UWFix.ico'

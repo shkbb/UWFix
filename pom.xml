@@ -25,6 +25,7 @@
 
         <javafx.version>21.0.12</javafx.version>
         <gson.version>2.13.2</gson.version>
+        <jna.version>5.17.0</jna.version>
         <junit.version>5.14.4</junit.version>
 
         <main.module>uwfix</main.module>
@@ -61,6 +62,12 @@
             <groupId>com.google.code.gson</groupId>
             <artifactId>gson</artifactId>
             <version>${gson.version}</version>
+        </dependency>
+        <!-- Виклик функцій Windows (DwmSetWindowAttribute) — темний заголовок вікна; версія з module-info -->
+        <dependency>
+            <groupId>net.java.dev.jna</groupId>
+            <artifactId>jna-jpms</artifactId>
+            <version>${jna.version}</version>
         </dependency>
 
         <dependency>

@@ -27,30 +27,4 @@ final class Icons {
         head.getStyleClass().add("icon-fill");
         return new Group(arc, head);
     }
-
-    // Кнопки заголовка вікна — тонкі лінії 10×10, як у Windows 11
-
-    static Node minimize() {
-        return stroke("M0 5 H10");
-    }
-
-    static Node maximize() {
-        return stroke("M0.5 0.5 H9.5 V9.5 H0.5 Z");
-    }
-
-    /** Два квадрати одне за одним — «відновити розмір» розгорнутого вікна. */
-    static Node restore() {
-        return stroke("M0.5 2.5 H7.5 V9.5 H0.5 Z M2.5 2.5 V0.5 H9.5 V7.5 H7.5");
-    }
-
-    static Node close() {
-        return stroke("M0 0 L10 10 M10 0 L0 10");
-    }
-
-    private static Node stroke(String path) {
-        SVGPath shape = new SVGPath();
-        shape.setContent(path);
-        shape.getStyleClass().add("window-icon");
-        return shape;
-    }
 }

@@ -38,11 +38,11 @@ if [ "$skip_tests" = 1 ]; then mvn_args+=(-DskipTests); fi
 ./mvnw "${mvn_args[@]}"
 
 step "Підготовка модулів для jlink"
-# jlink приймає лише справжні модулі: jar програми, JavaFX для Linux і Gson
+# jlink приймає лише справжні модулі: jar програми, JavaFX для Linux, Gson і JNA
 mods=target/jpackage-modules
 mkdir -p "$mods"
 cp "target/uwfix-$version.jar" "$mods/"
-cp target/libs/javafx-*-linux.jar target/libs/gson-*.jar "$mods/"
+cp target/libs/javafx-*-linux.jar target/libs/gson-*.jar target/libs/jna-*.jar "$mods/"
 
 step "jpackage: програма"
 rm -rf dist

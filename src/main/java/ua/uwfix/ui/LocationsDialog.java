@@ -136,7 +136,7 @@ final class LocationsDialog {
             return button == auto ? Selection.reset() : null;
         });
         if (onShown != null) {
-            dialog.setOnShown(e -> onShown.accept(dialog));
+            dialog.addEventHandler(javafx.scene.control.DialogEvent.DIALOG_SHOWN, e -> onShown.accept(dialog));
         }
         return dialog.showAndWait();
     }
