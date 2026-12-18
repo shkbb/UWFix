@@ -47,6 +47,8 @@ not taken from a fixed table.
 - **One-click restore** — even without the backup, because UWFix knows every changed location.
 - **Update tracking**: when a game updates (Steam replaces the file), UWFix notices the fix is gone and offers to re-apply it. Optionally it can re-apply automatically at sign-in (Windows or Linux).
 - **Anti-cheat warning** (Easy Anti-Cheat, BattlEye, VAC…): modifying online games is risky for your account.
+- **Check all games**: one button analyses the whole library (files are only read) and shows a summary — engine, anti-cheat, how many places will be changed, whether the game is fixed. The report can be saved as **HTML** or **CSV** (for Excel).
+- **Dark window frame**: on Windows the title bar and frame are painted in the app colours through DWM (`DwmSetWindowAttribute`, via JNA) — the window stays a normal Windows window: smooth dragging, Snap, rounded corners.
 - **Languages**: English and Ukrainian, switchable on the fly.
 - **Self-update**: at startup UWFix checks GitHub for a new version; one click downloads it, verifies the SHA-256 checksum and restarts into the new version — no need to download it manually again.
 
@@ -107,9 +109,9 @@ UWFix also works on Linux — both for Windows games that run through Proton (St
 |---|---|
 | ![Analysis](docs/screenshots/en/02-analysis.png) | ![Anti-cheat](docs/screenshots/en/05-anticheat.png) |
 
-| Places with 16:9 in a file |
-|---|
-| ![Places](docs/screenshots/en/06-locations.png) |
+| Places with 16:9 in a file | Library report |
+|---|---|
+| ![Places](docs/screenshots/en/06-locations.png) | ![Report](docs/screenshots/en/07-report.png) |
 
 </details>
 
@@ -186,10 +188,10 @@ flowchart LR
 
 ## Testing
 
-242 unit tests (JUnit 5), run on Windows and Linux: ratio-to-bytes conversion, three search algorithms (checked against a reference
+247 unit tests (JUnit 5), run on Windows and Linux: ratio-to-bytes conversion, three search algorithms (checked against a reference
 on random data), streaming scan with various chunk sizes, VDF / .reg / JSON parsers, file selection for
 different engines, the full “patch → game update → re-apply → restore” cycle, a corrupted state file,
-translation completeness (same keys and parameters in both languages), version comparison and safe unpacking of updates (including archives with paths escaping the folder), icon extraction from a synthetic PE file (PNG and BMP icons with a transparency mask), Linux game discovery (Steam roots, Heroic), reading and editing the Wine registry `user.reg`, finding a game's Proton prefix, unpacking .tar.gz, ELF recognition and native Linux game layouts (Unity, Unreal, Source, Godot, GameMaker), Unity `prefs` XML, PE/ELF section parsing and classification of 16:9 places (instruction encodings, direct reads from code, arrays), choosing places and game profiles, finding a game moved to another library.
+translation completeness (same keys and parameters in both languages), version comparison and safe unpacking of updates (including archives with paths escaping the folder), icon extraction from a synthetic PE file (PNG and BMP icons with a transparency mask), Linux game discovery (Steam roots, Heroic), reading and editing the Wine registry `user.reg`, finding a game's Proton prefix, unpacking .tar.gz, ELF recognition and native Linux game layouts (Unity, Unreal, Source, Godot, GameMaker), Unity `prefs` XML, PE/ELF section parsing and classification of 16:9 places (instruction encodings, direct reads from code, arrays), choosing places and game profiles, finding a game moved to another library, the library report (statuses, CSV for Excel, HTML escaping), Windows colour byte order.
 
 Search algorithms on 128 MB of machine-code-like data (`mvnw test -Pbenchmark`):
 
@@ -204,7 +206,7 @@ Horspool skips most of the data and becomes the fastest — that is why UWFix us
 
 ## Tech stack
 
-Java 17 · JavaFX 21 (FXML + CSS) · Gson · JUnit 5 · Maven · jpackage/jlink · WiX Toolset 3 · GitHub Actions
+Java 17 · JavaFX 21 (FXML + CSS) · Gson · JNA · JUnit 5 · Maven · jpackage/jlink · WiX Toolset 3 · GitHub Actions
 
 ## License
 
