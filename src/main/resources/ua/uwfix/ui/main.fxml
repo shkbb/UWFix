@@ -59,6 +59,8 @@
                 <ComboBox fx:id="sortCombo" HBox.hgrow="ALWAYS" maxWidth="Infinity" styleClass="list-option"/>
             </HBox>
             <ListView fx:id="gameList" VBox.vgrow="ALWAYS" styleClass="game-list"/>
+            <Button fx:id="checkAllButton" text="%sidebar.checkAll" onAction="#onCheckAll"
+                    maxWidth="Infinity" styleClass="secondary-button"/>
             <CheckBox fx:id="autostartCheck" text="%sidebar.autostart"
                       wrapText="true" styleClass="autostart-check"/>
             <HBox spacing="8">

@@ -125,6 +125,7 @@ public final class MainController {
     @FXML private ListView<Game> gameList;
     @FXML private Button addGameButton;
     @FXML private Button refreshButton;
+    @FXML private Button checkAllButton;
     @FXML private CheckBox autostartCheck;
     // ---- банер «вийшла нова версія UWFix»
     @FXML private HBox updateBanner;
@@ -238,6 +239,7 @@ public final class MainController {
         autostartCheck.selectedProperty().addListener((o, was, now) -> onAutostartToggled(now));
         refreshButton.setGraphic(Icons.refresh());
         refreshButton.setTooltip(new Tooltip(I18n.t("tooltip.refresh")));
+        checkAllButton.setTooltip(new Tooltip(I18n.t("tooltip.checkAll")));
         doubleCheck.setTooltip(new Tooltip(I18n.t("tooltip.double")));
         versionLabel.setText(App.NAME + " " + App.VERSION);
         outdatedBanner.managedProperty().bind(outdatedBanner.visibleProperty());
@@ -630,6 +632,33 @@ public final class MainController {
             }
         }
         return list;
+    }
+
+    /**
+     * «Перевірити всі ігри»: аналіз усієї бібліотеки (файли лише читаються) і звіт,
+     * який можна зберегти в HTML або CSV.
+     */
+    @FXML
+    private void onCheckAll() {
+        if (busy || loadingGames || games.isEmpty()) {
+            return;
+        }
+        List<Game> all = List.copyOf(games);
+        Set<ValueFormat> formats = doubleCheck.isSelected()
+                ? EnumSet.allOf(ValueFormat.class) : EnumSet.of(ValueFormat.FLOAT32);
+        log(I18n.t("log.checkAll", all.size()));
+        runBusy(listener -> new ua.uwfix.report.LibraryCheck(context.analyzer(), patcher).run(all, formats, listener),
+                reports -> {
+                    log(I18n.t("log.checkAllDone", reports.size()));
+                    Path snapshot = dialogSnapshot;
+                    ReportDialog.show(stage, reports, game -> {
+                        gameList.getSelectionModel().select(game);
+                        gameList.scrollTo(game);
+                    }, snapshot == null ? null : dialog -> snapshotDialog(dialog, snapshot));
+                    if (currentGame != null) {
+                        analyze(currentGame);
+                    }
+                }, null);
     }
 
     @FXML
@@ -1387,6 +1416,7 @@ public final class MainController {
         sortCombo.setDisable(value);
         addGameButton.setDisable(value);
         refreshButton.setDisable(value);
+        checkAllButton.setDisable(value);
         ratioCombo.setDisable(value);
         languageCombo.setDisable(value);
         updateButton.setDisable(value);
@@ -1638,6 +1668,10 @@ public final class MainController {
                         onUpdate();
                     } else if (action.startsWith("search:")) {
                         searchField.setText(action.substring("search:".length()));
+                    } else if (action.equals("checkall")) {
+                        poll[0].stop();
+                        dialogSnapshot = target;
+                        onCheckAll();
                     } else if (action.equals("locations") && !rows.isEmpty()) {
                         // знімок самого діалогу замість вікна; програму закриє знімок діалогу
                         poll[0].stop();

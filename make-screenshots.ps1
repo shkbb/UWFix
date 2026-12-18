@@ -115,5 +115,6 @@ foreach ($language in 'en', 'uk') {
     Snap (Join-Path $shots '04-restored.png') @('--select=Demo Ultra', '--action=restore')
     Snap (Join-Path $shots '05-anticheat.png') @('--select=Arena')
     Snap (Join-Path $shots '06-locations.png') @('--select=Witcher Demo', '--action=locations')
+    Snap (Join-Path $shots '07-report.png') @('--action=checkall')
 }
 Write-Host 'Знімки збережено в docs\screenshots' -ForegroundColor Green
